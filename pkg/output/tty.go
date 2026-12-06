@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/runZeroInc/oobscan/pkg/engine"
 	"github.com/runZeroInc/oobscan/pkg/redfish"
 )

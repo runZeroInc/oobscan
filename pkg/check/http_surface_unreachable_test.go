@@ -3,6 +3,7 @@ package check
 import (
 	"context"
 	"crypto/tls"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -147,7 +148,7 @@ func TestHTTPSurfaceSuppressesUnreachableWhenCanarySucceeds(t *testing.T) {
 		// Wait for the client deadline instead of sleeping past it. This still
 		// exercises the timeout path, but lets httptest.Server.Close return as
 		// soon as the probe has cancelled every request.
-		<-r.Context().Done()
+		waitForClientGone(r)
 	}))
 	defer srv.Close()
 
@@ -179,7 +180,7 @@ func TestHTTPSurfaceCanaryLooksBeyondRoot(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Root is the pathological one: wait until its canary request expires.
 		if r.URL.Path == "/" {
-			<-r.Context().Done()
+			waitForClientGone(r)
 			return
 		}
 		// A cheap static route the canary also knows about answers immediately.
@@ -188,7 +189,7 @@ func TestHTTPSurfaceCanaryLooksBeyondRoot(t *testing.T) {
 			return
 		}
 		// Everything the concurrent sweep asks for times out.
-		<-r.Context().Done()
+		waitForClientGone(r)
 	}))
 	defer srv.Close()
 
@@ -390,4 +391,13 @@ func shrinkHTTPSurfaceBudgets(t *testing.T, div time.Duration) {
 	httpSurfaceMinCanary /= div
 	httpSurfaceMaxCanary /= div
 	httpSurfaceCanaryBudget /= div
+}
+
+// waitForClientGone blocks until the client abandons the request. The body must
+// be drained first: net/http only watches for disconnect (and cancels the
+// request context) once the handler has consumed it, so an unread POST body
+// would block forever and hang httptest.Server.Close.
+func waitForClientGone(r *http.Request) {
+	_, _ = io.Copy(io.Discard, r.Body)
+	<-r.Context().Done()
 }
